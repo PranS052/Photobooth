@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>⬡ SIGIL BOOTH ⬡</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;900&family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --black:#0d0d1a;
+  --black2:#0a0a14;
+  --black3:#12121f;
+  --chrome:#c8c8c8;
+  --chrome-bright:#f0f0f0;
+  --chrome-dim:#888;
+  --chrome-dark:#444;
+}
+html,body{background:#0d0d1a;color:var(--chrome);font-family:'Share Tech Mono',monospace;min-height:100vh;cursor:crosshair;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;z-index:9997;pointer-events:none;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.1) 2px,rgba(0,0,0,0.1) 4px)}
+
+/* sigil bg */
+#sbg{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:0.09}
+#sbg svg{width:100%;height:100%}
+
+#flash{position:fixed;inset:0;background:#fff;z-index:9999;opacity:0;pointer-events:none;transition:opacity 0.35s}
+#flash.on{opacity:1;transition:none}
+
+.chrome-text{background:linear-gradient(180deg,#fff 0%,#ccc 40%,#777 70%,#ccc 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.chrome-sm{background:linear-gradient(180deg,#e0e0e0,#888 60%,#e0e0e0);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+
+header{position:relative;z-index:10;border-bottom:1px solid rgba(200,200,200,0.12);padding:22px 48px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-family:'Cinzel',serif;font-size:26px;letter-spacing:10px;font-weight:900}
+header .sub{font-size:9px;letter-spacing:5px;color:var(--chrome-dark);margin-top:4px}
+
+main{position:relative;z-index:10;max-width:1080px;margin:0 auto;padding:36px 28px;display:grid;grid-template-columns:1fr 240px;gap:44px;align-items:start}
+
+/* filters */
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.fbtn{padding:5px 13px;font-family:'Share Tech Mono',monospace;font-size:11px;border:1px solid var(--chrome-dark);background:transparent;color:var(--chrome-dim);cursor:crosshair;transition:all 0.2s;letter-spacing:2px;text-transform:uppercase;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)}
+.fbtn:hover,.fbtn.on{border-color:var(--chrome);color:var(--chrome-bright);background:rgba(200,200,200,0.07)}
+
+/* viewfinder — NO background, no overlay children that cover video */
+.vf{position:relative;border:1px solid rgba(200,200,200,0.2);overflow:hidden;line-height:0}
+
+/* The video fills the box completely and is ALWAYS visible */
+#cam{width:100%;display:block;aspect-ratio:4/3;transform:scaleX(-1);object-fit:cover}
+
+/* status bar shown UNDER camera while waiting */
+#cam-status{font-size:10px;letter-spacing:4px;color:var(--chrome-dark);padding:8px 0;display:flex;align-items:center;gap:10px;min-height:30px}
+#cam-status .spin{width:14px;height:14px;border:1px solid var(--chrome-dark);border-top-color:var(--chrome);border-radius:50%;animation:sp 1s linear infinite;flex-shrink:0}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* corner marks */
+.c{position:absolute;width:22px;height:22px;z-index:5;pointer-events:none}
+.c.tl{top:7px;left:7px;border-top:1px solid var(--chrome);border-left:1px solid var(--chrome)}
+.c.tr{top:7px;right:7px;border-top:1px solid var(--chrome);border-right:1px solid var(--chrome)}
+.c.bl{bottom:7px;left:7px;border-bottom:1px solid var(--chrome);border-left:1px solid var(--chrome)}
+.c.br{bottom:7px;right:7px;border-bottom:1px solid var(--chrome);border-right:1px solid var(--chrome)}
+
+/* rotating sigil border */
+.vf-ring{display:none}
+
+
+/* countdown overlay — big and dramatic */
+#cd{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,0.75);z-index:8}
+#cd.show{display:flex}
+#cd-n{font-family:'Cinzel',serif;font-size:160px;font-weight:900;line-height:1;animation:cdp .7s ease-out;text-shadow:0 0 60px rgba(200,200,200,0.4),0 0 20px rgba(200,200,200,0.3)}
+#cd-l{font-size:11px;letter-spacing:6px;color:var(--chrome-dim);margin-top:12px;text-transform:uppercase}
+@keyframes cdp{0%{transform:scale(1.6);opacity:0}100%{transform:scale(1);opacity:1}}
+
+/* dots */
+.dots{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:10px;z-index:6}
+.dot{width:8px;height:8px;background:transparent;border:1px solid var(--chrome-dark);transform:rotate(45deg);transition:all 0.3s}
+.dot.on{background:var(--chrome);border-color:var(--chrome);box-shadow:0 0 8px rgba(200,200,200,0.6)}
+
+/* controls */
+.ctrl{margin-top:18px;display:flex;gap:12px;align-items:center}
+.bmain{background:transparent;color:var(--chrome-bright);border:1px solid var(--chrome);padding:12px 30px;font-family:'Cinzel',serif;font-size:13px;letter-spacing:4px;cursor:crosshair;transition:all 0.2s;text-transform:uppercase;clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%);position:relative;overflow:hidden}
+.bmain::before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.08),transparent);transform:translateX(-100%);transition:transform 0.4s}
+.bmain:hover::before{transform:translateX(100%)}
+.bmain:hover{background:rgba(200,200,200,0.08);box-shadow:0 0 16px rgba(200,200,200,0.1)}
+.bmain:disabled{border-color:var(--chrome-dark);color:var(--chrome-dark);cursor:not-allowed}
+.bghost{background:transparent;border:1px solid var(--chrome-dark);color:var(--chrome-dim);padding:10px 18px;font-family:'Share Tech Mono',monospace;font-size:12px;cursor:crosshair;letter-spacing:2px;transition:all 0.2s}
+.bghost:hover{border-color:var(--chrome);color:var(--chrome)}
+.bghost.del{border-color:#333;color:#555}.bghost.del:hover{border-color:#883333;color:#aa4444}
+
+#errbox{display:none;margin-top:12px;padding:12px;border:1px solid rgba(150,50,50,0.4);color:#884444;font-size:11px;letter-spacing:2px}
+
+/* strip */
+.sw{position:relative}
+.slbl{font-size:9px;letter-spacing:4px;color:var(--chrome-dark);margin-bottom:12px}
+.strip{background:var(--black3);border:1px solid rgba(200,200,200,0.1);padding:10px 10px 24px;display:flex;flex-direction:column;gap:6px;position:relative}
+.slot{width:100%;aspect-ratio:4/3;background:var(--black2);display:flex;align-items:center;justify-content:center;overflow:hidden;border:1px solid rgba(200,200,200,0.06)}
+.slot img{width:100%;height:100%;object-fit:cover;display:block}
+.slot span{font-family:'Cinzel',serif;font-size:22px;color:rgba(200,200,200,0.1)}
+.sdiv{height:1px;background:linear-gradient(90deg,transparent,var(--chrome-dark),transparent);margin:2px 0}
+.sfoot{text-align:center;font-family:'Cinzel',serif;color:var(--chrome-dark);font-size:9px;margin-top:8px;letter-spacing:4px}
+
+/* modal */
+#modal{position:fixed;inset:0;background:rgba(0,0,0,0.96);z-index:1000;display:none;align-items:center;justify-content:center;padding:20px}
+#modal.open{display:flex}
+.mbox{background:var(--black2);border:1px solid rgba(200,200,200,0.18);width:100%;max-width:880px;max-height:88vh;display:flex;flex-direction:column}
+.mhead{padding:20px 28px;border-bottom:1px solid rgba(200,200,200,0.08);display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+.mhead h2{font-family:'Cinzel',serif;font-size:18px;letter-spacing:6px;font-weight:600;text-transform:uppercase}
+.mhead p{font-size:9px;color:var(--chrome-dark);letter-spacing:4px;margin-top:3px}
+.mbody{display:flex;flex:1;overflow:hidden}
+.mlist{width:185px;border-right:1px solid rgba(200,200,200,0.07);overflow-y:auto;padding:12px;flex-shrink:0}
+.mlist::-webkit-scrollbar{width:2px}.mlist::-webkit-scrollbar-thumb{background:var(--chrome-dark)}
+.mcard{border:1px solid rgba(200,200,200,0.08);padding:7px;cursor:crosshair;transition:all 0.2s;margin-bottom:8px}
+.mcard:hover,.mcard.act{border-color:rgba(200,200,200,0.25);background:rgba(200,200,200,0.03)}
+.mcard img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;margin-bottom:5px;filter:brightness(0.8)}
+.mcard .md{font-size:9px;letter-spacing:2px;color:var(--chrome-dim)}
+.mcard .mm{font-size:9px;color:var(--chrome-dark);margin-top:2px}
+.mdet{flex:1;overflow-y:auto;padding:28px;display:flex;align-items:flex-start;justify-content:center}
+.mdet::-webkit-scrollbar{width:2px}.mdet::-webkit-scrollbar-thumb{background:var(--chrome-dark)}
+.din{display:flex;gap:34px;align-items:flex-start}
+.dinfo h3{font-family:'Cinzel',serif;font-size:20px;letter-spacing:3px}
+.dinfo p{font-size:10px;color:var(--chrome-dark);letter-spacing:3px;margin-top:4px}
+.dgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-width:240px;margin-top:18px}
+.dgrid img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.empty{text-align:center;padding:60px 20px;color:var(--chrome-dark);font-size:10px;letter-spacing:4px}
+.eico{font-size:28px;opacity:0.12;margin-bottom:12px}
+
+.mbtn{position:relative}
+.badge{position:absolute;top:-8px;right:-8px;background:var(--chrome);color:var(--black);border-radius:50%;width:18px;height:18px;font-size:10px;display:none;align-items:center;justify-content:center;font-family:'Cinzel',serif;font-weight:700}
+
+canvas{display:none}
+::-webkit-scrollbar{width:2px}::-webkit-scrollbar-thumb{background:var(--chrome-dark)}
+
+/* ── RESPONSIVE ── */
+@media(max-width:768px){
+  header{padding:14px 20px}
+  header h1{font-size:16px;letter-spacing:5px}
+  header .sub{font-size:8px;letter-spacing:3px}
+  .bghost{padding:8px 12px;font-size:11px;letter-spacing:1px}
+
+  main{grid-template-columns:1fr;gap:24px;padding:20px 16px}
+
+  .filters{gap:5px;margin-bottom:12px}
+  .fbtn{padding:4px 10px;font-size:10px;letter-spacing:1px}
+
+  #cd-n{font-size:100px}
+  #cd-l{font-size:10px;letter-spacing:3px}
+
+  .ctrl{flex-wrap:wrap}
+  .bmain{font-size:12px;letter-spacing:2px;padding:11px 20px;width:100%}
+  .bghost{width:100%;text-align:center}
+
+  /* strip goes horizontal on mobile */
+  .sw{order:-1}
+  .strip{flex-direction:row;padding:8px 8px 8px;gap:4px}
+  .slot{flex:1;aspect-ratio:3/4}
+  .slot span{font-size:14px}
+  .sdiv{display:none}
+  .sfoot{display:none}
+  .slbl{margin-bottom:8px;font-size:8px}
+
+  /* modal full screen on mobile */
+  .mbox{max-height:100vh;height:100vh;border:none}
+  .mhead{padding:14px 16px}
+  .mhead h2{font-size:13px;letter-spacing:3px}
+  .mbody{flex-direction:column}
+  .mlist{width:100%;border-right:none;border-bottom:1px solid rgba(200,200,200,0.07);display:flex;flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:10px;gap:8px;flex-shrink:0;max-height:130px}
+  .mlist::-webkit-scrollbar{height:2px;width:0}
+  .mcard{margin-bottom:0;min-width:90px;flex-shrink:0}
+  .mdet{padding:16px}
+  .din{flex-direction:column;gap:16px}
+  .dgrid{max-width:100%}
+  .dinfo h3{font-size:14px}
+}
+
+@media(max-width:480px){
+  header h1{font-size:13px;letter-spacing:3px}
+  #cd-n{font-size:80px}
+  .bmain{font-size:11px;letter-spacing:1px}
+}
+</style>
+</head>
+<body>
+
+<!-- sigil bg -->
+<div id="sbg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice">
+  <circle cx="600" cy="400" r="380" fill="none" stroke="#c8c8c8" stroke-width="0.5"/>
+  <circle cx="600" cy="400" r="290" fill="none" stroke="#c8c8c8" stroke-width="0.3"/>
+  <circle cx="600" cy="400" r="200" fill="none" stroke="#c8c8c8" stroke-width="0.5"/>
+  <circle cx="600" cy="400" r="110" fill="none" stroke="#c8c8c8" stroke-width="0.3"/>
+  <polygon points="600,30 715,220 485,220" fill="none" stroke="#c8c8c8" stroke-width="0.5"/>
+  <polygon points="600,770 485,580 715,580" fill="none" stroke="#c8c8c8" stroke-width="0.5"/>
+  <line x1="600" y1="0" x2="600" y2="800" stroke="#c8c8c8" stroke-width="0.2"/>
+  <line x1="0" y1="400" x2="1200" y2="400" stroke="#c8c8c8" stroke-width="0.2"/>
+  <line x1="220" y1="110" x2="980" y2="690" stroke="#c8c8c8" stroke-width="0.2"/>
+  <line x1="980" y1="110" x2="220" y2="690" stroke="#c8c8c8" stroke-width="0.2"/>
+  <circle cx="600" cy="290" r="110" fill="none" stroke="#c8c8c8" stroke-width="0.25"/>
+  <circle cx="600" cy="510" r="110" fill="none" stroke="#c8c8c8" stroke-width="0.25"/>
+  <circle cx="505" cy="345" r="110" fill="none" stroke="#c8c8c8" stroke-width="0.25"/>
+  <circle cx="695" cy="345" r="110" fill="none" stroke="#c8c8c8" stroke-width="0.25"/>
+  <circle cx="505" cy="455" r="110" fill="none" stroke="#c8c8c8" stroke-width="0.25"/>
+  <circle cx="695" cy="455" r="110" fill="none" stroke="#c8c8c8" stroke-width="0.25"/>
+  <circle cx="600" cy="400" r="380" fill="none" stroke="#c8c8c8" stroke-width="0.4" stroke-dasharray="3 14"/>
+</svg></div>
+
+<div id="flash"></div>
+<canvas id="cv"></canvas>
+
+<header>
+  <div>
+    <h1 class="chrome-text">⬡ SIGIL BOOTH ⬡</h1>
+    <p class="sub">BIND · CAPTURE · REMEMBER</p>
+  </div>
+  <button class="bghost mbtn" onclick="openM()">ARCHIVE<span class="badge" id="badge"></span></button>
+</header>
+
+<main>
+  <div>
+    <div class="filters" id="filters"></div>
+
+    <!-- viewfinder: video is first child, always visible, nothing covers it except countdown -->
+    <div class="vf">
+      <div class="vf-ring"></div>
+      <div class="c tl"></div><div class="c tr"></div><div class="c bl"></div><div class="c br"></div>
+
+      <video id="cam" autoplay playsinline muted></video>
+
+      <div id="cd">
+        <div id="cd-n" class="chrome-text">3</div>
+        <div id="cd-l">BINDING MOMENT 1 / 4</div>
+      </div>
+
+      <div class="dots">
+        <div class="dot" id="d0"></div><div class="dot" id="d1"></div>
+        <div class="dot" id="d2"></div><div class="dot" id="d3"></div>
+      </div>
+    </div>
+
+    <!-- status shown BELOW camera, never on top of it -->
+    <div id="cam-status"><div class="spin"></div>AWAITING CAMERA PERMISSION...</div>
+    <div id="errbox">⬡ CAMERA DENIED — ALLOW PERMISSIONS AND REFRESH</div>
+
+    <div class="ctrl" id="ctrl">
+      <button class="bmain" id="sbtn" onclick="startS()" disabled>INITIALIZING</button>
+    </div>
+  </div>
+
+  <div class="sw">
+    <p class="slbl">⬡ CURRENT BINDING</p>
+    <div class="strip" id="strip">
+      <div class="slot" id="s0"><span>I</span></div>
+      <div class="slot" id="s1"><span>II</span></div>
+      <div class="slot" id="s2"><span>III</span></div>
+      <div class="slot" id="s3"><span>IV</span></div>
+      <div class="sdiv"></div>
+      <div class="sfoot" id="sdate"></div>
+    </div>
+  </div>
+</main>
+
+<!-- modal -->
+<div id="modal" onclick="closeOut(event)">
+  <div class="mbox">
+    <div class="mhead">
+      <div><h2 class="chrome-sm">BOUND MEMORIES</h2><p id="mcnt">0 SIGILS STORED</p></div>
+      <button class="bghost" onclick="closeM()">✕ CLOSE</button>
+    </div>
+    <div class="mbody">
+      <div class="mlist" id="mlist"></div>
+      <div class="mdet" id="mdet"><div class="empty"><div class="eico">⬡</div><p>SELECT A SIGIL TO VIEW</p></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const SK='sigil_v3';
+const FL=[
+  {n:'Pure',  f:'none'},
+  {n:'Veil',  f:'sepia(0.3) brightness(0.95) contrast(1.1)'},
+  {n:'Ash',   f:'grayscale(1) contrast(1.2) brightness(0.9)'},
+  {n:'Haunt', f:'sepia(0.6) hue-rotate(160deg) saturate(0.8)'},
+  {n:'Abyss', f:'brightness(0.6) contrast(1.4) saturate(0.4)'},
+];
+const NUMS=['I','II','III','IV'];
+
+let fi=0, phase='idle', pics=[], si=0, mems=[], selId=null;
+
+const cam   = document.getElementById('cam');
+const cv    = document.getElementById('cv');
+const flash = document.getElementById('flash');
+const ctrl  = document.getElementById('ctrl');
+const sbtn  = document.getElementById('sbtn');
+const cdEl  = document.getElementById('cd');
+const cdN   = document.getElementById('cd-n');
+const cdL   = document.getElementById('cd-l');
+const status= document.getElementById('cam-status');
+
+// ── init ──────────────────────────────────────────────────
+function init(){
+  document.getElementById('sdate').textContent =
+    new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}).toUpperCase();
+  buildFilters();
+  loadMems();
+  startCam();
+}
+
+// ── camera — video tag always visible, status line below ──
+async function startCam(){
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({video:true, audio:false});
+    cam.srcObject = stream;
+    // play() returns a promise; once it resolves the video is rendering
+    await cam.play();
+    status.style.display = 'none';
+    sbtn.disabled = false;
+    sbtn.textContent = '⬡ INVOKE SHOOT';
+  } catch(e) {
+    status.style.display = 'none';
+    document.getElementById('errbox').style.display = 'block';
+  }
+}
+
+// ── filters ───────────────────────────────────────────────
+function buildFilters(){
+  const c = document.getElementById('filters');
+  FL.forEach((f,i)=>{
+    const b = document.createElement('button');
+    b.className='fbtn'+(i===0?' on':'');
+    b.textContent=f.n;
+    b.onclick=()=>{
+      if(phase!=='idle')return;
+      fi=i;
+      document.querySelectorAll('.fbtn').forEach((x,j)=>x.classList.toggle('on',j===i));
+      cam.style.filter=f.f;
+    };
+    c.appendChild(b);
+  });
+  cam.style.filter=FL[0].f;
+}
+
+// ── shoot ─────────────────────────────────────────────────
+function startS(){
+  pics=[];si=0;setDots();setSlots();
+  phase='countdown';
+  runCD();
+}
+
+function runCD(){
+  cdL.textContent=`BINDING MOMENT ${si+1} / 4`;
+  cdEl.classList.add('show');
+  let c=3; cdN.textContent=c;
+  sbtn.disabled=true; sbtn.textContent='BINDING...';
+  const iv=setInterval(()=>{
+    c--;
+    if(c===0){
+      clearInterval(iv);
+      cdEl.classList.remove('show');
+      doFlash();
+      setTimeout(()=>{
+        pics.push(snap());
+        si++;
+        setDots();setSlots();
+        if(si<4) setTimeout(runCD,700);
+        else{ phase='preview'; showPrev(); }
+      },160);
+    } else {
+      cdN.textContent=c;
+      cdN.style.animation='none';
+      void cdN.offsetWidth;
+      cdN.style.animation='cdp .9s ease-out';
+    }
+  },1000);
+}
+
+function snap(){
+  cv.width=640; cv.height=480;
+  const ctx=cv.getContext('2d');
+  ctx.filter=FL[fi].f;
+  ctx.save(); ctx.translate(640,0); ctx.scale(-1,1);
+  ctx.drawImage(cam,0,0,640,480); ctx.restore();
+  return cv.toDataURL('image/jpeg',0.85);
+}
+
+function doFlash(){
+  flash.classList.add('on');
+  requestAnimationFrame(()=>requestAnimationFrame(()=>flash.classList.remove('on')));
+}
+
+function setDots(){
+  for(let i=0;i<4;i++) document.getElementById('d'+i).classList.toggle('on',i<pics.length);
+}
+
+function setSlots(){
+  for(let i=0;i<4;i++){
+    const el=document.getElementById('s'+i);
+    el.innerHTML=pics[i]?`<img src="${pics[i]}">`:`<span>${NUMS[i]}</span>`;
+  }
+}
+
+function showPrev(){
+  ctrl.innerHTML=`<button class="bmain" onclick="savS()">⬡ SEAL STRIP</button><button class="bghost" onclick="retake()">RETAKE</button>`;
+}
+
+function retake(){
+  pics=[];si=0;setDots();setSlots();phase='idle';
+  ctrl.innerHTML=`<button class="bmain" onclick="startS()">⬡ INVOKE SHOOT</button>`;
+}
+
+// ── memories ──────────────────────────────────────────────
+function loadMems(){
+  try{ mems=JSON.parse(localStorage.getItem(SK))||[]; }catch{ mems=[]; }
+  updBadge();
+}
+
+function savS(){
+  const m={
+    id:Date.now(),
+    date:new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}),
+    time:new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'}),
+    filter:FL[fi].n, photos:[...pics]
+  };
+  mems.unshift(m);
+  try{ localStorage.setItem(SK,JSON.stringify(mems)); }catch{}
+  updBadge(); retake();
+}
+
+function updBadge(){
+  const b=document.getElementById('badge');
+  if(mems.length){ b.style.display='flex'; b.textContent=mems.length; }
+  else b.style.display='none';
+}
+
+function openM(){ renderList(); document.getElementById('modal').classList.add('open'); }
+function closeM(){ document.getElementById('modal').classList.remove('open'); selId=null; }
+function closeOut(e){ if(e.target===document.getElementById('modal')) closeM(); }
+
+function renderList(){
+  const l=document.getElementById('mlist');
+  document.getElementById('mcnt').textContent=`${mems.length} SIGILS STORED`;
+  if(!mems.length){ l.innerHTML=`<div class="empty"><div class="eico">⬡</div><p>NOTHING BOUND YET</p></div>`; return; }
+  l.innerHTML=mems.map(m=>`
+    <div class="mcard${selId===m.id?' act':''}" onclick="selMem(${m.id})">
+      <img src="${m.photos[0]}">
+      <div class="md">${m.date.toUpperCase()}</div>
+      <div class="mm">${m.time} · ${m.filter}</div>
+    </div>`).join('');
+}
+
+function selMem(id){
+  selId=id; const m=mems.find(x=>x.id===id); renderList();
+  document.getElementById('mdet').innerHTML=`
+    <div class="din">
+      <div class="strip" style="width:160px;flex-shrink:0">
+        ${m.photos.map(p=>`<div class="slot"><img src="${p}"></div>`).join('')}
+        <div class="sdiv"></div>
+        <div class="sfoot">${m.date.toUpperCase()}</div>
+      </div>
+      <div class="dinfo">
+        <h3 class="chrome-sm">${m.date.toUpperCase()}</h3>
+        <p>${m.time}</p><p>VEIL: ${m.filter.toUpperCase()}</p>
+        <div class="dgrid">${m.photos.map(p=>`<img src="${p}">`).join('')}</div>
+        <button class="bghost del" style="margin-top:20px" onclick="delMem(${m.id})">UNBIND STRIP</button>
+      </div>
+    </div>`;
+}
+
+function delMem(id){
+  mems=mems.filter(m=>m.id!==id);
+  try{ localStorage.setItem(SK,JSON.stringify(mems)); }catch{}
+  updBadge(); selId=null;
+  document.getElementById('mdet').innerHTML=`<div class="empty"><div class="eico">⬡</div><p>SELECT A SIGIL TO VIEW</p></div>`;
+  renderList();
+}
+
+init();
+</script>
+</body>
+</html>
